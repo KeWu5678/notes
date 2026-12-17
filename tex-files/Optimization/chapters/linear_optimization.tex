@@ -1,0 +1,241 @@
+\chapter{Linear Optimization}
+
+\section{Matrix Decomposition}
+\subsection{LU factorization}
+\paragraph{Eligible matrices.}
+Let $A\in\R^{n\times n}$ and let $A_k=A(1{:}k,1{:}k)$ be its leading
+principal submatrices.
+\begin{theorem}[LU factorization]
+\begin{enumerate}
+    \item \emph{Without pivoting.} If $\det A_k\neq0$ for $k=1,\ldots,n-1$,
+    then $A=LU$ with $L$ unit lower triangular and $U$ upper triangular.
+    If $A$ is moreover nonsingular, the factorization is unique.
+    \item \emph{With partial pivoting.} Every square matrix $A$, singular or
+    not, admits $PA=LU$ with a permutation matrix $P$, $L$ unit lower triangular
+    with $|l_{ij}|\le1$, and $U$ upper triangular. $A$ is singular if and only
+    if some $u_{kk}=0$.
+\end{enumerate}
+\end{theorem}
+\noindent Without pivoting, elimination breaks down on a zero pivot and is
+unstable for small pivots, so partial pivoting is the default.
+
+\paragraph{Summary and cost.}
+At step $k$, swap the row with the largest $|a_{ik}|$, $i\ge k$, into the pivot
+position, then subtract multiples $l_{ik}=a_{ik}/a_{kk}$ of the pivot row to
+zero column $k$ below the diagonal. This costs $\tfrac23n^3+O(n^2)$ flops.
+Each later solve $Ax=b$ (forward substitution $Ly=Pb$, back substitution
+$Ux=y$) costs $2n^2$ flops.
+
+\begin{algorithm}[H]
+\caption{LU factorization with partial pivoting ($PA=LU$, in place)}
+\begin{algorithmic}[1]
+\Require $A=(a_{ij})\in\R^{n\times n}$
+\Ensure Permutation vector $p$; $L$ (unit diagonal, multipliers stored below the diagonal of $A$) and $U$ (on and above the diagonal of $A$) with $PA=LU$, where row $i$ of $PA$ is row $p_i$ of the original $A$
+\State $p\gets(1,2,\ldots,n)$
+\For{$k=1,\ldots,n-1$}
+    \State $r\gets\operatorname*{arg\,max}_{k\le i\le n}|a_{ik}|$
+    \State swap rows $k$ and $r$ of $A$ (all $n$ columns); swap $p_k$ and $p_r$
+    \If{$a_{kk}=0$}
+        \State \textbf{continue} \Comment{column $k$ is already zero below the diagonal; $A$ is singular}
+    \EndIf
+    \For{$i=k+1,\ldots,n$}
+        \State $a_{ik}\gets a_{ik}/a_{kk}$ \Comment{multiplier $l_{ik}$}
+        \For{$j=k+1,\ldots,n$}
+            \State $a_{ij}\gets a_{ij}-a_{ik}\,a_{kj}$
+        \EndFor
+    \EndFor
+\EndFor
+\State \Return $p$, $A$
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Use in the simplex method.}
+Gaussian elimination gives $PB=LU$, where $P$ records row swaps, $L$ stores
+the elimination multipliers below its unit diagonal, and $U$ is upper triangular.
+For entering column $a_j$, compute the pivot column $d=B^{-1}a_j$ by solving
+$Ly=Pa_j$ by forward substitution, then $Ud=y$ by back substitution.
+Its entry $d_p=\bar a_{pj}$ is the pivot coefficient. The same factors can
+be reused while the basis is fixed.
+
+\subsection{Singular value decomposition}
+\paragraph{Eligible matrices.}
+\begin{theorem}[SVD]
+Every $A\in\R^{m\times n}$ admits $A=U\Sigma V^T$ with $U\in\R^{m\times m}$
+and $V\in\R^{n\times n}$ orthogonal and
+$\Sigma=\operatorname{diag}(\sigma_1,\ldots,\sigma_r)\in\R^{m\times n}$,
+$r=\min(m,n)$, $\sigma_1\ge\cdots\ge\sigma_r\ge0$. The singular values
+$\sigma_i$ are unique: $\sigma_i^2$ are the eigenvalues of $A^TA$ (for $m\ge n$).
+\end{theorem}
+\noindent There is no condition on $A$. For $m\ge n$ the \emph{thin} SVD keeps
+only the first $n$ columns of $U$: $A=U_1\Sigma_1V^T$ with
+$U_1\in\R^{m\times n}$, $\Sigma_1\in\R^{n\times n}$. For $m<n$, apply
+everything to $A^T$.
+
+\paragraph{Summary and cost (one-sided Jacobi).}
+Repeatedly rotate pairs of columns of $A$ by plane rotations until all columns
+are mutually orthogonal. The accumulated rotations form $V$, the column norms
+are the $\sigma_i$, and the normalized columns are $U_1$. One sweep over all
+$n(n-1)/2$ pairs costs about $6mn^2+3n^3$ flops. The sweeps converge
+quadratically in the end, and in practice a small number of sweeps (typically
+fewer than ten) suffices. For comparison, the Golub--Reinsch algorithm
+(Householder bidiagonalization followed by implicitly shifted QR), the default
+in LAPACK, computes the thin SVD $U_1,\Sigma_1,V$ in about $14mn^2+8n^3$ flops
+(Golub and Van Loan, \emph{Matrix Computations}, \S8.6).
+
+\begin{algorithm}[H]
+\caption{One-sided Jacobi SVD (Hestenes), $m\ge n$}
+\begin{algorithmic}[1]
+\Require $A=[a_1,\ldots,a_n]\in\R^{m\times n}$ with $m\ge n$, tolerance $\varepsilon>0$ (e.g.\ machine precision times $m$)
+\Ensure Thin SVD $A=U_1\Sigma_1V^T$
+\State $V=[v_1,\ldots,v_n]\gets I_n$
+\Repeat
+    \State $\mathit{rotated}\gets\textbf{false}$
+    \For{$i=1,\ldots,n-1$}
+        \For{$j=i+1,\ldots,n$}
+            \State $\alpha\gets a_i^Ta_i$, \ $\beta\gets a_j^Ta_j$, \ $\gamma\gets a_i^Ta_j$
+            \If{$|\gamma|>\varepsilon\sqrt{\alpha\beta}$}
+                \State $\mathit{rotated}\gets\textbf{true}$
+                \State $\zeta\gets(\beta-\alpha)/(2\gamma)$
+                \State $t\gets\operatorname{sign}(\zeta)/\bigl(|\zeta|+\sqrt{1+\zeta^2}\bigr)$ \Comment{$\operatorname{sign}(0)=1$}
+                \State $c\gets1/\sqrt{1+t^2}$, \ $s\gets c\,t$
+                \State $[a_i,\ a_j]\gets[c\,a_i-s\,a_j,\ \ s\,a_i+c\,a_j]$ \Comment{now $a_i^Ta_j=0$}
+                \State $[v_i,\ v_j]\gets[c\,v_i-s\,v_j,\ \ s\,v_i+c\,v_j]$
+            \EndIf
+        \EndFor
+    \EndFor
+\Until{\textbf{not} $\mathit{rotated}$}
+\For{$k=1,\ldots,n$}
+    \State $\sigma_k\gets\|a_k\|_2$
+    \State $u_k\gets a_k/\sigma_k$ if $\sigma_k>0$; otherwise any unit vector orthogonal to the other $u_\ell$
+\EndFor
+\State sort the triples $(\sigma_k,u_k,v_k)$ so that $\sigma_1\ge\cdots\ge\sigma_n$
+\State \Return $U_1=[u_1,\ldots,u_n]$, $\Sigma_1=\operatorname{diag}(\sigma_1,\ldots,\sigma_n)$, $V$
+\end{algorithmic}
+\end{algorithm}
+
+\noindent \emph{Why it works.} Each rotation is $[a_i,a_j]\gets[a_i,a_j]J$
+with $J=\bigl(\begin{smallmatrix}c&s\\-s&c\end{smallmatrix}\bigr)$, and $t=s/c$ is the
+smaller root of $t^2+2\zeta t-1=0$, which makes the new pair orthogonal. Since
+the same $J$ is applied to $V$, the invariant $A_{\text{current}}=A_{\text{original}}V$
+holds throughout. At the end the columns of $A_{\text{current}}=U_1\Sigma_1$ are
+orthogonal, so $A_{\text{original}}=U_1\Sigma_1V^T$.
+
+\begin{remark}
+The matrix $UV^T$ built from an SVD (the \emph{orthogonal polar factor} of $A$)
+is the matrix that the Muon optimizer uses as its update. Muon approximates it
+by Newton--Schulz iterations instead of computing an SVD.
+\end{remark}
+
+
+\section{Linear Programming}
+Observe the Linear Program \textbf{LP)}: Given $x \in \mathbb{R}^n, A \in \mathbb{R}^{n \times n}, b \in \mathbb{R}^n$, 
+\begin{align*}
+	\max_{w \in \mathbb{R}^n} \langle w , x \rangle\\
+	Aw \le b
+\end{align*}
+
+\section{Simplex Feasibility and Reduced Costs}
+
+Consider the bounded linear program
+\[
+    \min_x c^T x \qquad \text{subject to } Ax=0, \quad \ell \le x \le u.
+\]
+Write $A=[B\;N]$ with basis matrix $B$ nonsingular. Set each nonbasic
+variable to a finite bound. Then $Bx_B+Nx_N=0$ gives $x_B=-B^{-1}Nx_N$.
+
+\subsubsection{Primal Feasibility}
+\begin{description}
+    \item[Primal feasible.] The basic variables satisfy $\ell_B \le x_B \le u_B$.
+\end{description}
+
+\paragraph{Dual steepest-edge (DSE) pricing.}
+From a dual-feasible basis, choose the leaving row $p$ with the largest score
+\[
+    \frac{\max\{\ell_i-x_i,\,0,\,x_i-u_i\}}{\|\hat e_i\|_2}
+\]
+among infeasible basic rows $i$. The numerator is the bound violation, and
+$\hat e_i^T=e_i^T B^{-1}$ is row $i$ of the basis inverse.
+
+
+\subsubsection{Dual Feasibility}
+\begin{description}
+    \item[Reduced cost.] With this basis, $\hat c_j$ is the change in the
+    objective per unit \textbf{increase} in $x_j$, holding the other nonbasic variables
+    fixed. The nonbasic reduced costs are
+    \begin{equation}\label{eq:nonbasic-reduced-costs}
+        \hat c_N^T = c_N^T - c_B^T B^{-1}N.
+    \end{equation}
+    \item[Dual feasible.] For a nonbasic variable with the bound $\ell_j<u_j$, if it satisfies
+    $\hat c_j\ge 0$ at its lower bound, and $\hat c_j\le 0$ at its upper bound.
+    Fixed variables impose no sign condition.
+\end{description}
+
+\paragraph{Dual ratio test.}
+The pivot coefficient $\bar a_{pj}=(B^{-1}N)_{pj}$ is the coefficient of
+nonbasic $x_j$ in row $p$ of $x_B+B^{-1}Nx_N=0$. Moving $x_j$ alone changes
+$x_p$ by $\Delta x_p=-\bar a_{pj}\Delta x_j$ and the objective by
+$\hat c_j\Delta x_j$.
+
+An unfixed $x_j$ is eligible if moving it away from its current bound moves
+$x_p$ toward its violated bound. From the set $\mathcal E_p$ of eligible
+indices, choose an entering index $q$ by the dual ratio test
+\begin{equation}\label{eq:dual-ratio-test}
+    q \in \operatorname*{arg\,min}_{j\in\mathcal E_p}
+        \frac{|\hat c_j|}{|\bar a_{pj}|}.
+\end{equation}
+
+\paragraph{Bound-flipping ratio test (BFRT).}
+Consider eligible columns in increasing ratio order. When $\hat c_j$ reaches
+zero, a variable with two finite bounds can flip to its opposite bound and
+stay nonbasic. The flip moves $x_p$ toward its bound by
+$|\bar a_{pj}|(u_j-\ell_j)$. If this is less than the remaining violation,
+flip $x_j$ and continue the dual step. Otherwise $x_j$ can enter and absorb
+the remaining violation. A candidate with no finite opposite bound can enter
+directly.
+
+\paragraph{Pivot update (without bound flips).}
+Let $q$ enter and let $b_p$ be the violated bound in row $p$.
+Using the old basis, compute the pivot column $d=B^{-1}a_q$ and let
+$r^T$ be row $p$ of $B^{-1}A$. The pivot coefficient is $d_p=r_q$.
+\begin{align*}
+    \theta_P &= \frac{(x_B)_p-b_p}{d_p},
+    & x_B &\gets x_B-\theta_P d, & x_q &\gets x_q+\theta_P,\\
+    \theta_D &= \frac{\hat c_q}{d_p},
+    & \hat c &\gets \hat c-\theta_D r.
+\end{align*}
+The primal step $\theta_P$ places the leaving variable at $b_p$.
+The dual step $\theta_D$ makes the entering reduced cost zero.
+Replace column $p$ of $B$ with $a_q$, store the updated $x_q$ in basic
+slot $p$, and update the basis factorization.
+
+
+\begin{table}[htbp]
+\centering
+\caption{Abbreviations and operation names in Huangfu and Hall (arXiv:1503.01889).}
+\small
+\begin{tabular}{@{}l p{0.71\linewidth}@{}}
+\hline
+Term & Meaning in the dual revised simplex method \\ \hline
+LP & Linear programming. \\
+DSE & Dual steepest-edge pricing for the leaving row. \\
+BFRT & Bound-flipping ratio test for the entering column. \\
+CHUZR & Choose row: shortlist or select an infeasible basic variable to leave. \\
+BTRAN & Backward transformation: solve $B^T\hat e_p=e_p$ for the dual direction. \\
+SpMV & Sparse matrix-vector multiplication: form the pivot row $\hat e_p^T A$. \\
+CHUZC & Choose column: CHUZC1 collects eligible nonbasic variables; CHUZC2 selects the entering variable. \\
+FTRAN & Forward transformation: solve $Bd=a_q$ for the pivot column. \\
+FTRAN-BFRT (F-BFRT) & Solve $Bz=\sum_{j\in F}a_j\Delta x_j$ for the combined effect of flipped variables $F$; the basic values change by $-z$. \\
+FTRAN-DSE (F-DSE) & Solve $B\tau=\hat e_p$ for the vector used to update DSE weights. \\
+UPDATE-PRIMAL & Update basic values for the pivot and any bound flips. \\
+UPDATE-DUAL & Update reduced costs using the pivot row. \\
+UPDATE-WEIGHT & Update the DSE weights after a pivot. \\
+LU & Lower and upper triangular factors of the permuted basis. \\
+INVERT & Recompute the basis factorization. \\
+UPDATE-FACTOR & Update the existing factorization after a basis change. \\
+PF / APF & Product-form / alternate product-form basis inverse update. \\
+FT / CFT & Forrest--Tomlin / collective Forrest--Tomlin factor update. \\
+HSOL & Sequential dual simplex solver used as the baseline. \\
+PAMI / SIP & Parallelism across multiple iterations / single-iteration parallelism. \\
+\hline
+\end{tabular}
+\end{table}

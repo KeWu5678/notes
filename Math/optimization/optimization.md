@@ -12,6 +12,25 @@ The derivative may not be continuous, but nevertheless they may admit explicit f
 ### LP
 the linear constraints defines a simplex. The simplex method moves around the extremal points and find the optimal one. 
 
+#### 
+primal vs. dual 
+reduced cost: change of objective based on the change of the nonbasic vector. 
+optimal <-> dual feasible AND primal feasible
+
+
+BFRT vs. hypersparse implementations
+
+sparse LU factorization
+hyper-sparse linear system solution
+dual revised simplex pivoting
+
+
+
+### Smooth optimization
+
+
+
+
 
 ### Nonsmooth optimization
 
