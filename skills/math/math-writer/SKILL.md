@@ -4,6 +4,7 @@ description: Write and revise rigorous, publication-ready mathematical proofs. U
 ---
 
 ## GENERAL RULES
+1. Paragraphs should have a central point and emphasized explicitly, logical links between paragraphs need to be established. Don't bury the central point in unimportant details. 
 1. Before drafting, identify the conclusion, the hypotheses available, and every intermediate claim that must be established.]
 2. Justify every nontrivial inference by derivation or precise citation.
 3. Use an external result only when it has a precise entry marked verified in the supplied reference ledger. Otherwise mark the citation as unresolved and assign `math-reviewer` Mode 3 to verify it. Never supply bibliographic information from model memory.
